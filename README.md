@@ -7,11 +7,9 @@ Toutes les données sont fictives.
 
 Commandes à lancer depuis ce dossier :
 
-1. Copier `.env.exemple` sous le nom `.env` et y mettre vos mots de passe
-   (à faire une seule fois).
-2. Démarrer : `docker compose up -d`
-3. Ouvrir <http://localhost:8080> : la connexion est automatique.
-4. Arrêter sans rien perdre : `docker compose stop`
+1. Démarrer : `docker compose up -d` (le fichier `.env` est fourni).
+2. Ouvrir <http://localhost:8080> : la connexion est automatique.
+3. Arrêter sans rien perdre : `docker compose stop`
 
 `docker compose down -v` efface aussi les volumes, donc l'historique de Kestra.
 

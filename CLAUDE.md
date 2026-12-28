@@ -33,8 +33,9 @@ dlt, ClickHouse et dbt, orchestrée par Kestra.
 - Kestra en édition gratuite, avec PostgreSQL.
 - dbt en version 1.x avec dbt-clickhouse.
 - « dlt » est la bibliothèque Python de dltHub, pas Delta Live Tables de Databricks.
-- Mots de passe dans `.env`, exclu de Git, avec un `.env.exemple`.
-  Exception demandée : la connexion à Kestra est en dur dans `docker-compose.yml`,
+- Mots de passe dans `.env`, avec un `.env.exemple`. À la demande de l'utilisateur, `.env` est
+  versionné : projet de formation, mots de passe locaux. Ne jamais y mettre un vrai secret.
+  Autre demande : la connexion à Kestra est en dur dans `docker-compose.yml`,
   et rien n'est à saisir pour ouvrir Kestra ou ClickHouse. Le dépôt Git reste privé.
 - Les flux Kestra sont des fichiers YAML versionnés dans Git (dossier `flux/`),
   créés et modifiés dans l'interface de Kestra.
