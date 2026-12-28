@@ -1,0 +1,15 @@
+# Connexion à ClickHouse, dans Docker. Pas de mot de passe.
+formation:
+  target: local
+  outputs:
+    local:
+      type: clickhouse
+      driver: http
+      host: clickhouse
+      port: 8123
+      user: default
+      password: ""
+      secure: false
+      # Base où dbt range ses résultats ; il la crée tout seul.
+      schema: analyse
+      threads: 4

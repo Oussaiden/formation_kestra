@@ -1,0 +1,9 @@
+models:
+  - name: ca_par_jour
+    columns:
+      - name: jour
+        data_tests:
+          - not_null
+      - name: magasin_id
+        data_tests:
+          - not_null

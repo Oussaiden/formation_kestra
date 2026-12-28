@@ -99,6 +99,46 @@ services:
       - ./donnees:/donnees
     entrypoint: ["python", "/donnees/generer.py"]
 
+  # Chargement avec dlt (exercice 6) : ne démarre que sur demande, avec
+  # docker compose run --rm dlt nom_du_script.py
+  dlt:
+    build: ./dlt
+    image: formation-dlt:1.34.0
+    profiles: ["outils"]
+    depends_on:
+      - clickhouse
+    environment:
+      TZ: Pacific/Noumea
+      PYTHONDONTWRITEBYTECODE: "1"
+      # Adresse de ClickHouse dans Docker. Pas de mot de passe.
+      DESTINATION__CLICKHOUSE__CREDENTIALS__HOST: clickhouse
+      DESTINATION__CLICKHOUSE__CREDENTIALS__PORT: "9000"
+      DESTINATION__CLICKHOUSE__CREDENTIALS__HTTP_PORT: "8123"
+      DESTINATION__CLICKHOUSE__CREDENTIALS__SECURE: "0"
+      DESTINATION__CLICKHOUSE__CREDENTIALS__USERNAME: default
+      DESTINATION__CLICKHOUSE__CREDENTIALS__PASSWORD: ""
+      # Chaque jeu de données dlt devient une base ClickHouse (nécessaire pour dbt).
+      DESTINATION__CLICKHOUSE__DATASET_MODE: database
+      # Aucune statistique d'utilisation envoyée à l'éditeur.
+      RUNTIME__DLTHUB_TELEMETRY: "false"
+    volumes:
+      - ./dlt:/projet
+      - ./donnees/sortie:/donnees:ro
+
+  # Calculs avec dbt (exercice 7) : ne démarre que sur demande, avec
+  # docker compose run --rm dbt build
+  dbt:
+    build: ./dbt
+    image: formation-dbt:1.12.8
+    profiles: ["outils"]
+    depends_on:
+      - clickhouse
+    environment:
+      TZ: Pacific/Noumea
+      DBT_PROFILES_DIR: /projet
+    volumes:
+      - ./dbt:/projet
+
   # Entrée de Kestra et de ClickHouse : se connecte à votre place, sans page de connexion.
   # Réservé à ce poste : ne jamais ouvrir ce port au réseau.
   entree:

@@ -1,0 +1,12 @@
+name: formation
+version: "1.0.0"
+config-version: 2
+profile: formation
+
+flags:
+  # Aucune statistique d'utilisation envoyée à l'éditeur.
+  send_anonymous_usage_stats: false
+
+models:
+  formation:
+    +materialized: table

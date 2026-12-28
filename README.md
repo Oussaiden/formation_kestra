@@ -20,6 +20,16 @@ Commandes à lancer depuis ce dossier :
 - Page SQL : <http://localhost:8123/play> (sans mot de passe, accessible depuis ce poste seulement)
 - Générer les données fictives : `docker compose run --rm generateur`
 
+- Ajouter 10 000 nouvelles ventes au fichier : `docker compose run --rm generateur --en-plus 10000`
+
+## dlt
+
+- Lancer un script du dossier `dlt/` : `docker compose run --rm dlt nom_du_script.py`
+
+## dbt
+
+- Calculer et tester les modèles du dossier `dbt/models/` : `docker compose run --rm dbt build`
+
 ## Versions
 
 | Outil | Version |
@@ -27,7 +37,10 @@ Commandes à lancer depuis ce dossier :
 | Kestra | 2.0.17 |
 | PostgreSQL | 18.7 |
 | ClickHouse | 26.8.78.4 |
-| Python (générateur) | 3.12.16 |
+| Python (générateur, dlt et dbt) | 3.12.16 |
+| dlt | 1.34.0 |
+| dbt-core | 1.12.8 |
+| dbt-clickhouse | 1.10.4 |
 | nginx (connexion automatique) | 1.30.9 |
 
 ## Modifier un flux
