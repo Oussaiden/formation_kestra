@@ -1,0 +1,10 @@
+id: mon_flux
+namespace: formation
+
+labels:
+  projet: Exercice 1
+
+tasks:
+  - id: affiche_message
+    type: io.kestra.plugin.core.log.Log
+    message: Bonjour, c'est mon premier flux!

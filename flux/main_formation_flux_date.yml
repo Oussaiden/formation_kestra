@@ -1,0 +1,19 @@
+id: flux_date
+namespace: formation
+
+labels:
+  projet: Exercice 2
+
+inputs:
+  - id: date_vente
+    type: DATE
+
+tasks:
+  - id: preparer
+    type: io.kestra.plugin.core.output.OutputValues
+    values:
+      nom_fichier: "ventes_{{ inputs.date_vente }}.csv"
+
+  - id: afficher
+    type: io.kestra.plugin.core.log.Log
+    message: "Date : {{ inputs.date_vente }}, fichier : {{ outputs.preparer.values.nom_fichier }}"

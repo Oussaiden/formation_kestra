@@ -1,0 +1,24 @@
+id: flux_panne
+namespace: formation
+
+labels:
+  projet: Exercice 4
+
+tasks:
+  - id: charger_ventes
+    type: io.kestra.plugin.core.execution.Fail
+    errorMessage: "La base des ventes ne répond pas"
+    retry:
+      type: constant
+      interval: PT5S
+      maxAttempts: 4
+
+  - id: suite
+    type: io.kestra.plugin.core.log.Log
+    message: "Ventes chargées, je continue"
+
+errors:
+  - id: alerte
+    type: io.kestra.plugin.core.log.Log
+    level: ERROR
+    message: "ALERTE : le flux {{ flow.id }} a échoué sur la tâche {{ tasksWithState('FAILED')[0]['taskId'] }}"

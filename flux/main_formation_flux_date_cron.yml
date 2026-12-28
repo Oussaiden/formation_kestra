@@ -1,0 +1,28 @@
+id: flux_date_cron
+namespace: formation
+
+labels:
+  projet: Exercice 3
+
+inputs:
+  - id: date_vente
+    type: DATE
+    required: false
+
+tasks:
+  - id: preparer
+    type: io.kestra.plugin.core.output.OutputValues
+    values:
+      nom_fichier: "ventes_{{ inputs.date_vente }}.csv"
+
+  - id: afficher
+    type: io.kestra.plugin.core.log.Log
+    message: "Date : {{ inputs.date_vente }}, fichier : {{ outputs.preparer.values.nom_fichier }}"
+
+triggers:
+  - id: chaque_nuit
+    type: io.kestra.plugin.core.trigger.Schedule
+    cron: "0 2 * * *"
+    timezone: Pacific/Noumea
+    inputs:
+      date_vente: "{{ trigger.date | dateAdd(-1, 'DAYS') | date('yyyy-MM-dd') }}"

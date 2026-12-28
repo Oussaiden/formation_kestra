@@ -1,0 +1,201 @@
+# Projet formation_kestra : Kestra, sa base PostgreSQL et ClickHouse.
+name: formation_kestra
+
+services:
+  # Base interne de Kestra : elle garde les flux, les exécutions et les journaux.
+  postgres:
+    image: postgres:18.7-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-donnees:/var/lib/postgresql
+    healthcheck:
+      # Le double $$ laisse le conteneur, et non Docker Compose, lire la variable.
+      test: ["CMD-SHELL", "pg_isready -d $${POSTGRES_DB} -U $${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # L'orchestrateur : interface web, planificateur et exécution des tâches.
+  kestra:
+    image: kestra/kestra:v2.0.17
+    restart: unless-stopped
+    # Kestra attend la fin des tâches en cours avant de s'arrêter (5 min maximum).
+    stop_grace_period: 6m
+    # Droits administrateur : nécessaires ici pour piloter Docker.
+    # Réglage réservé à un poste de développement, pas à la production.
+    user: "root"
+    command: server standalone
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - kestra-donnees:/app/storage
+      - ./flux:/app/flux
+      # Permettra à Kestra de lancer des conteneurs (exercices 6 et suivants).
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/kestra-wd:/tmp/kestra-wd
+    environment:
+      KESTRA_CONFIGURATION: |
+        datasources:
+          postgres:
+            url: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+            driverClassName: org.postgresql.Driver
+            username: "${POSTGRES_USER}"
+            password: "${POSTGRES_PASSWORD}"
+        micronaut:
+          io:
+            watch:
+              enabled: true
+              paths:
+                - /app/flux
+        kestra:
+          # Sans les flux de démonstration, qui seraient recopiés dans flux/.
+          tutorial-flows:
+            enabled: false
+          server:
+            basic-auth:
+              username: "admin@admin"
+              password: "Admin123"
+          repository:
+            type: postgres
+          queue:
+            type: postgres
+          storage:
+            type: local
+            local:
+              base-path: "/app/storage"
+          tasks:
+            tmp-dir:
+              path: /tmp/kestra-wd/tmp
+          url: http://localhost:8080/
+
+  # Base d'analyse (exercice 5). Sans mot de passe : aucun port n'est ouvert ici,
+  # on y accède par le service « entree » ou depuis les autres conteneurs.
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8.78.4
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_SKIP_USER_SETUP: "1"
+      TZ: Pacific/Noumea
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    volumes:
+      - clickhouse-donnees:/var/lib/clickhouse
+      # Fichiers générés, en lecture seule, pour la fonction SQL file().
+      - ./donnees/sortie:/var/lib/clickhouse/user_files/donnees:ro
+
+  # Générateur de données : ne démarre que sur demande, avec
+  # docker compose run --rm generateur
+  generateur:
+    image: python:3.12.16-slim-bookworm
+    profiles: ["outils"]
+    volumes:
+      - ./donnees:/donnees
+    entrypoint: ["python", "/donnees/generer.py"]
+
+  # Entrée de Kestra et de ClickHouse : se connecte à votre place, sans page de connexion.
+  # Réservé à ce poste : ne jamais ouvrir ce port au réseau.
+  entree:
+    image: nginx:1.30.9-alpine
+    restart: unless-stopped
+    depends_on:
+      - kestra
+    ports:
+      # 127.0.0.1 : accessible uniquement depuis ce poste.
+      - "127.0.0.1:8080:80"
+      - "127.0.0.1:8123:8123"
+    configs:
+      - source: entree-nginx
+        target: /etc/nginx/conf.d/default.conf
+
+configs:
+  entree-nginx:
+    content: |
+      # Refuse les appels venant d'autres sites web ouverts dans le navigateur.
+      map $$http_sec_fetch_site $$appel_externe {
+        default      1;
+        ""           0;
+        same-origin  0;
+        none         0;
+      }
+      map $$http_origin $$origine_externe {
+        default                  1;
+        ""                       0;
+        "http://localhost:8080"  0;
+        "http://127.0.0.1:8080"  0;
+        "http://localhost:8123"  0;
+        "http://127.0.0.1:8123"  0;
+      }
+      server {
+        listen 80 default_server;
+        listen 8123 default_server;
+        return 403;
+      }
+      server {
+        listen 80;
+        server_name localhost 127.0.0.1;
+        # Adresse interne de Docker, pour retrouver Kestra après un redémarrage.
+        resolver 127.0.0.11 valid=5s;
+        set $$kestra kestra;
+        client_max_body_size 200m;
+
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+        proxy_set_header Host $$http_host;
+        # admin@admin / Admin123, codé en base64. À changer aussi dans basic-auth.
+        proxy_set_header Authorization "Basic YWRtaW5AYWRtaW46QWRtaW4xMjM=";
+        # Jeton de sécurité pris dans la page de Kestra, et non dans les cookies :
+        # ceux de localhost sont partagés avec vos autres projets et se mélangent.
+        proxy_set_header Cookie "csrfToken=$$http_x_csrf_token";
+
+        # Page non compressée, pour pouvoir y ajouter la ligne ci-dessous.
+        proxy_set_header Accept-Encoding "";
+
+        location / {
+          # Interdit au navigateur de traduire la page : il traduisait aussi le code.
+          # Met aussi Kestra en français, sauf si une autre langue a été choisie.
+          sub_filter "<head>" "<head><meta name='google' content='notranslate'><script>localStorage.getItem('lang')||localStorage.setItem('lang','fr')</script>";
+          sub_filter "<html" "<html translate='no'";
+          add_header Set-Cookie "kestraBasicAuthenticated=true; Path=/; SameSite=Strict";
+          proxy_pass http://$$kestra:8080;
+        }
+        location /api/ {
+          if ($$appel_externe) { return 403; }
+          if ($$origine_externe) { return 403; }
+          proxy_pass http://$$kestra:8080;
+        }
+      }
+      # Page SQL de ClickHouse : http://localhost:8123/play
+      server {
+        listen 8123;
+        server_name localhost 127.0.0.1;
+        resolver 127.0.0.11 valid=5s;
+        set $$clickhouse clickhouse;
+        client_max_body_size 0;
+
+        if ($$appel_externe) { return 403; }
+        if ($$origine_externe) { return 403; }
+
+        location / {
+          proxy_http_version 1.1;
+          proxy_buffering off;
+          proxy_read_timeout 1h;
+          proxy_set_header Host $$http_host;
+          proxy_set_header Accept-Encoding "";
+          sub_filter "<head>" "<head><meta name='google' content='notranslate'>";
+          sub_filter "<html" "<html translate='no'";
+          proxy_pass http://$$clickhouse:8123;
+        }
+      }
+
+volumes:
+  postgres-donnees:
+  kestra-donnees:
+  clickhouse-donnees:
