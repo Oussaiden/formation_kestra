@@ -38,10 +38,12 @@ services:
     volumes:
       - kestra-donnees:/app/storage
       - ./flux:/app/flux
-      # Permettra à Kestra de lancer des conteneurs (exercices 6 et suivants).
+      # Permettra à Kestra de lancer des conteneurs (exercice 8).
       - /var/run/docker.sock:/var/run/docker.sock
       - /tmp/kestra-wd:/tmp/kestra-wd
     environment:
+      # Dossier du projet sur ce poste : se lit dans un flux avec {{ envs.dossier }}.
+      ENV_DOSSIER: "${PWD}"
       KESTRA_CONFIGURATION: |
         datasources:
           postgres:
@@ -74,6 +76,12 @@ services:
           tasks:
             tmp-dir:
               path: /tmp/kestra-wd/tmp
+          plugins:
+            configurations:
+              # Autorise les flux à partager les dossiers dlt et dbt avec les conteneurs.
+              - type: io.kestra.plugin.scripts.runner.docker.Docker
+                values:
+                  volume-enabled: true
           url: http://localhost:8080/
 
   # Base d'analyse (exercice 5). Sans mot de passe : aucun port n'est ouvert ici,
@@ -110,20 +118,6 @@ services:
     profiles: ["outils"]
     depends_on:
       - clickhouse
-    environment:
-      TZ: Pacific/Noumea
-      PYTHONDONTWRITEBYTECODE: "1"
-      # Adresse de ClickHouse dans Docker. Pas de mot de passe.
-      DESTINATION__CLICKHOUSE__CREDENTIALS__HOST: clickhouse
-      DESTINATION__CLICKHOUSE__CREDENTIALS__PORT: "9000"
-      DESTINATION__CLICKHOUSE__CREDENTIALS__HTTP_PORT: "8123"
-      DESTINATION__CLICKHOUSE__CREDENTIALS__SECURE: "0"
-      DESTINATION__CLICKHOUSE__CREDENTIALS__USERNAME: default
-      DESTINATION__CLICKHOUSE__CREDENTIALS__PASSWORD: ""
-      # Chaque jeu de données dlt devient une base ClickHouse (nécessaire pour dbt).
-      DESTINATION__CLICKHOUSE__DATASET_MODE: database
-      # Aucune statistique d'utilisation envoyée à l'éditeur.
-      RUNTIME__DLTHUB_TELEMETRY: "false"
     volumes:
       - ./dlt:/projet
       - ./donnees/sortie:/donnees:ro
@@ -138,7 +132,6 @@ services:
       - clickhouse
     environment:
       TZ: Pacific/Noumea
-      DBT_PROFILES_DIR: /projet
     volumes:
       - ./dbt:/projet
 

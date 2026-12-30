@@ -1,2 +1,4 @@
 # Fins de ligne Linux partout : les fichiers sont lus dans des conteneurs Linux.
 * text=auto eol=lf
+# Les programmes Windows gardent les fins de ligne Windows.
+*.bat text eol=crlf

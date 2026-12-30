@@ -15,6 +15,17 @@ Commandes à lancer depuis ce dossier :
 
 `docker compose down -v` efface aussi les volumes, donc l'historique de Kestra.
 
+## Partir d'un projet vide (apprenant)
+
+Le dépôt contient les exercices déjà faits. Pour les faire soi-même, après le `git clone` :
+
+1. Démarrer Docker Desktop.
+2. Double-cliquer sur `remettre_a_zero.bat`, puis taper `EFFACER`.
+3. Lancer `docker compose up -d` et suivre le [mode d'emploi](MODE_EMPLOI.md).
+
+Ce programme efface les flux, le script dlt, les modèles dbt, les CSV et le contenu des bases
+PostgreSQL et ClickHouse **sur ce poste**. Le dépôt GitHub ne change pas.
+
 ## ClickHouse
 
 - Page SQL : <http://localhost:8123/play> (sans mot de passe, accessible depuis ce poste seulement)
