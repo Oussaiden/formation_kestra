@@ -14,10 +14,11 @@ Toutes les données sont fictives.
 5. [ClickHouse : lire et charger les CSV](#5-clickhouse--lire-et-charger-les-csv)
 6. [dlt : charger seulement les nouveautés](#6-dlt--charger-seulement-les-nouveautés)
 7. [dbt : calculer et tester](#7-dbt--calculer-et-tester)
-8. [Refaire tourner la chaîne](#8-refaire-tourner-la-chaîne)
-9. [Recommencer à zéro](#9-recommencer-à-zéro)
-10. [En cas de problème](#10-en-cas-de-problème)
-11. [Petit lexique](#11-petit-lexique)
+8. [Kestra : tout enchaîner](#8-kestra--tout-enchaîner)
+9. [Refaire tourner la chaîne](#9-refaire-tourner-la-chaîne)
+10. [Recommencer à zéro](#10-recommencer-à-zéro)
+11. [En cas de problème](#11-en-cas-de-problème)
+12. [Petit lexique](#12-petit-lexique)
 
 ---
 
@@ -40,8 +41,8 @@ Kestra : lance les traitements à l'heure voulue, réessaie, alerte
 | ClickHouse | Stocker et interroger de gros volumes | La base de destination |
 | dbt | Calculer et tester en SQL | `tMap`, `tAggregateRow` et les contrôles |
 
-**Où en est-on ?** Les étapes 3 à 7 fonctionnent et se lancent à la main. Le flux Kestra qui
-enchaîne dlt puis dbt tout seul est l'exercice 8, qui reste à faire.
+Aux étapes 3 à 7, chaque outil se lance à la main. À l'étape 8, un seul flux Kestra enchaîne
+dlt puis dbt tout seul.
 
 ## 2. Installer et démarrer
 
@@ -60,7 +61,15 @@ git clone https://github.com/Oussaiden/formation_kestra.git
 cd formation_kestra
 ```
 
-**C.** Démarre :
+**C.** Pour faire les exercices toi-même, vide d'abord le projet. Le dépôt contient en effet
+les exercices déjà faits. Docker Desktop étant démarré, double-clique sur
+`remettre_a_zero.bat` et tape `EFFACER`.
+
+Ce programme efface, **sur ton poste seulement** : les flux, le script dlt, les modèles et
+tests dbt, les CSV, et le contenu des bases PostgreSQL et ClickHouse. Le dépôt GitHub ne
+change pas. Pour voir le projet terminé, saute cette étape.
+
+**D.** Démarre, toujours depuis PowerShell :
 
 ```powershell
 docker compose up -d
@@ -69,7 +78,7 @@ docker compose up -d
 `-d` veut dire « en arrière-plan ». La première fois, Docker télécharge les outils : cela
 prend plusieurs minutes. Attends ensuite environ une minute que Kestra démarre.
 
-**D.** Ouvre les deux pages. Il n'y a ni identifiant ni mot de passe à saisir :
+**E.** Ouvre les deux pages. Il n'y a ni identifiant ni mot de passe à saisir :
 
 | Page | Adresse |
 |---|---|
@@ -78,7 +87,7 @@ prend plusieurs minutes. Attends ensuite environ une minute que Kestra démarre.
 
 Dans la page de ClickHouse, laisse les cases `user` et `password` vides.
 
-**E.** Pour arrêter sans rien perdre :
+**F.** Pour arrêter sans rien perdre :
 
 ```powershell
 docker compose stop
@@ -95,8 +104,8 @@ docker compose stop
 | `dbt/models/` et `dbt/tests/` | Les calculs et leurs tests |
 | `docker-compose.yml` | La liste des outils et leurs réglages |
 
-Les flux, le script et les modèles sont **déjà dans le projet**. Leur contenu est reproduit
-ici pour les comprendre, ou pour les réécrire toi-même.
+Si tu as vidé le projet, tu vas recréer les flux, le script et les modèles : leur code complet
+est dans ce document. Sinon, ils sont déjà en place.
 
 ## 3. Créer les fichiers CSV
 
@@ -404,7 +413,7 @@ lignes, pas à les contrôler.
 **La notion.** dlt (« data load tool », outil de chargement de données) retient le dernier
 `vente_id` chargé. Au lancement suivant, il ne prend que les numéros plus grands.
 
-Le script `dlt/charger_ventes.py` :
+Dans VS Code, crée le fichier `dlt/charger_ventes.py` :
 
 ```python
 import dlt
@@ -471,6 +480,8 @@ les corrections, il faut suivre une date de modification et remplacer les lignes
 
 **La notion.** dbt transforme des requêtes SQL en tables, puis vérifie le résultat. Un test
 est une requête qui cherche des erreurs : zéro ligne trouvée veut dire « réussi ».
+
+Dans VS Code, crée les dossiers `models` et `tests` dans `dbt`, puis les cinq fichiers suivants.
 
 `dbt/models/sources.yml` : d'où viennent les données.
 
@@ -573,9 +584,107 @@ FROM analyse.ca_par_jour
 docker compose run --rm dbt build --full-refresh
 ```
 
-## 8. Refaire tourner la chaîne
+## 8. Kestra : tout enchaîner
 
-Trois commandes, dans cet ordre :
+**La notion.** Un seul flux lance dlt, **puis** dbt. Si dlt échoue, dbt ne part pas. C'est le job
+principal Talend, avec ses `tRunJob` reliés par `OnSubjobOk`.
+
+Fais d'abord les étapes 6 et 7 : elles préparent les images que Kestra va utiliser.
+
+**A.** Dans Kestra, crée ce flux :
+
+```yaml
+id: chaine_ventes
+namespace: formation
+
+labels:
+  projet: Exercice 8
+
+tasks:
+  - id: charger_dlt
+    type: io.kestra.plugin.docker.Run
+    containerImage: formation-dlt:1.34.0
+    pullPolicy: NEVER
+    networkMode: formation_kestra_default
+    volumes:
+      - "{{ envs.dossier }}/dlt:/projet"
+      - "{{ envs.dossier }}/donnees/sortie:/donnees:ro"
+    commands:
+      - /projet/charger_ventes.py
+    retry:
+      type: constant
+      interval: PT5S
+      maxAttempts: 4
+
+  - id: calculer_dbt
+    type: io.kestra.plugin.docker.Run
+    containerImage: formation-dbt:1.12.8
+    pullPolicy: NEVER
+    networkMode: formation_kestra_default
+    volumes:
+      - "{{ envs.dossier }}/dbt:/projet"
+    commands:
+      - build
+    retry:
+      type: constant
+      interval: PT5S
+      maxAttempts: 4
+
+errors:
+  - id: alerte
+    type: io.kestra.plugin.core.log.Log
+    level: ERROR
+    message: "ALERTE : le flux {{ flow.id }} a échoué sur la tâche {{ tasksWithState('FAILED')[0]['taskId'] }}"
+
+triggers:
+  - id: chaque_nuit
+    type: io.kestra.plugin.core.trigger.Schedule
+    cron: "0 2 * * *"
+    timezone: Pacific/Noumea
+```
+
+- `docker.Run` : lance un conteneur, comme `docker compose run`.
+- `pullPolicy: NEVER` : utilise l'image du poste, sans la chercher sur Internet.
+- `networkMode` : le réseau Docker où se trouve ClickHouse.
+- `volumes` : partage les dossiers avec le conteneur. `envs.dossier` est le dossier du projet,
+  `:ro` veut dire « lecture seule ».
+- `retry`, `errors` et `triggers` : vus aux étapes 4.3 et 4.4.
+
+**B.** **Enregistrer**, puis **Exécuter**. Compte 10 à 20 secondes. Dans **Fichiers journaux** :
+
+```text
+Lignes chargées : 0
+Done. PASS=5 WARN=0 ERROR=0
+```
+
+Le `0` est normal si toutes les ventes sont déjà chargées.
+
+**C.** Provoque une vraie panne, en arrêtant ClickHouse :
+
+```powershell
+docker compose stop clickhouse
+```
+
+Exécute le flux. Après environ 45 secondes et quatre essais, il finit en échec, dbt n'est pas
+lancé, et tu lis :
+
+```text
+ALERTE : le flux chaine_ventes a échoué sur la tâche charger_dlt
+```
+
+**D.** Répare, puis exécute à nouveau le flux :
+
+```powershell
+docker compose start clickhouse
+```
+
+Il réussit, sans doublon : dlt sait ce qu'il a déjà chargé, et dbt remplace les jours recalculés.
+
+Le flux part ensuite tout seul chaque nuit à 2 h, si le poste et Docker sont allumés.
+
+## 9. Refaire tourner la chaîne
+
+Kestra le fait chaque nuit. À la main, ce sont trois commandes, dans cet ordre :
 
 ```powershell
 docker compose run --rm generateur --en-plus 20000
@@ -592,7 +701,10 @@ docker compose run --rm dbt build
 `--en-plus` donne le nombre **total** de ventes ajoutées aux 5 millions de départ. Augmente-le
 à chaque fois, de 10 000 en 10 000 : 20000, puis 30000, puis 40000.
 
-## 9. Recommencer à zéro
+## 10. Recommencer à zéro
+
+**Tout remettre à vide, exercices compris** : double-clique sur `remettre_a_zero.bat` et tape
+`EFFACER`. C'est définitif sur ton poste.
 
 **Seulement les données**, sans toucher à Kestra. Dans la page SQL, une par une :
 
@@ -619,7 +731,7 @@ DROP DATABASE IF EXISTS brut
 La mémoire de dlt est rangée dans `brut` : elle est donc effacée aussi. Reprends ensuite à
 l'étape 3.
 
-**Tout effacer, y compris l'historique de Kestra.** C'est définitif :
+**Toutes les bases, y compris l'historique de Kestra**, en gardant tes fichiers. C'est définitif :
 
 ```powershell
 docker compose down -v
@@ -627,7 +739,7 @@ docker compose down -v
 
 Les CSV, les flux, le script et les modèles restent, car ils sont dans ton dossier.
 
-## 10. En cas de problème
+## 11. En cas de problème
 
 | Ce que tu vois | Ce qu'il faut faire |
 |---|---|
@@ -636,9 +748,10 @@ Les CSV, les flux, le script et les modèles restent, car ils sont dans ton doss
 | `port is already allocated` | Un autre programme utilise le port 8080, 8123 ou 5432 : arrête-le |
 | Le bouton **Enregistrer** d'un flux ne marche pas | Le code a une erreur : vérifie les espaces et les majuscules (`log.Log`) |
 | Le rattrapage ne lance rien | La date de fin est avant 2 h : laisse-la vide |
-| `table ... already exists` | La table existe déjà : passe à la suite, ou voir l'étape 9 |
+| `table ... already exists` | La table existe déjà : passe à la suite, ou voir l'étape 10 |
 | Deux fois trop de lignes dans une table | Le `INSERT` a été lancé deux fois : supprime la table et recommence |
 | `Lignes chargées : 0` | Normal si le CSV n'a pas de nouvelles ventes |
+| Kestra : `can't open file '/projet/charger_ventes.py'` | Lance `docker compose up -d` depuis PowerShell, dans le dossier du projet |
 | dbt : `UNKNOWN_DATABASE` sur `brut` | Lance dlt (étape 6) avant dbt |
 | Un flux modifié dans VS Code ne change pas dans Kestra | `docker compose exec kestra sh -c "touch /app/flux/*.yml"` |
 
@@ -655,7 +768,7 @@ mot de passe : la valeur de `POSTGRES_PASSWORD` dans le fichier `.env`.
 Ce projet est réglé pour apprendre sur un seul poste : mots de passe dans Git, connexion
 automatique, Kestra administrateur de Docker. **Ne le mets pas en production tel quel.**
 
-## 11. Petit lexique
+## 12. Petit lexique
 
 | Mot | Sens |
 |---|---|
