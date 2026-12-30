@@ -3,6 +3,8 @@
 Projet d'apprentissage : une chaîne dlt, ClickHouse et dbt, orchestrée par Kestra.
 Toutes les données sont fictives.
 
+**Pour tout faire de A à Z : [le mode d'emploi](MODE_EMPLOI.md).**
+
 ## Démarrer
 
 Commandes à lancer depuis ce dossier :
